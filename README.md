@@ -3,15 +3,23 @@
 ## Task 1: Context Switching and Fibers
 
 This task demonstrates low-level execution context switching and the
-creation of simple fibers using the context-switching functions provided
-by the module.
+creation of simple fibers using the context-switching implementation
+supplied with the module.
 
-The supplied context implementation is provided in:
+The supplied context library is stored locally in:
 
-    /opt/asp/context.h
-    /opt/asp/libcontext.a
+    ct_lib/
+    ├── CMakeLists.txt
+    ├── context.h
+    └── context.s
 
-The programs in this task use `get_context()` and `set_context()` to save
+The assembly implementation provides:
+
+- `get_context()`
+- `set_context()`
+- `swap_context()`
+
+The Task 1 Zig programs use `get_context()` and `set_context()` to save
 and restore CPU execution contexts.
 
 ---
@@ -68,30 +76,59 @@ Expected output:
 
 ---
 
+## Build System
+
+The project uses the Zig build system and the context-switching
+assembly supplied by the module.
+
+The `build.zig` file links:
+
+    ct_lib/context.s
+
+directly into the Task 1 executables.
+
+The project uses:
+
+    Zig 0.17.0-dev.2329+1b7a78122
+
+on the UWE `csctcloud` environment.
+
+The module-compatible Zig installation is invoked explicitly using:
+
+    /opt/zig-x86_64-linux-0.17.0-dev.2329+1b7a78122/zig
+
+---
+
 ## Building and Running
 
-The programs must be linked against the context library supplied by
-the module.
+From the project root, run:
 
-From the project root:
+    /opt/zig-x86_64-linux-0.17.0-dev.2329+1b7a78122/zig build context
 
-    zig run src/task1_context.zig -L/opt/asp -lcontext
+Expected output:
 
-and:
+    a message
+    a message
 
-    zig run src/task1_fibers.zig -L/opt/asp -lcontext
+To run the fiber demonstration:
+
+    /opt/zig-x86_64-linux-0.17.0-dev.2329+1b7a78122/zig build fibers
+
+Expected output:
+
+    you called foo
+    you called goo
+    Both fibers have finished.
 
 ---
 
 ## Testing
 
-The Task 1 programs were tested using the commands above.
-
 ### Context switching test
 
 Command:
 
-    zig run src/task1_context.zig -L/opt/asp -lcontext
+    /opt/zig-x86_64-linux-0.17.0-dev.2329+1b7a78122/zig build context
 
 Result:
 
@@ -102,7 +139,7 @@ Result:
 
 Command:
 
-    zig run src/task1_fibers.zig -L/opt/asp -lcontext
+    /opt/zig-x86_64-linux-0.17.0-dev.2329+1b7a78122/zig build fibers
 
 Result:
 
@@ -110,4 +147,17 @@ Result:
     you called goo
     Both fibers have finished.
 
-Both programs terminate normally after producing the expected output.
+Both programs have been tested successfully using the lecturer-supplied
+`ct_lib/context.s` through the project's `build.zig`.
+
+---
+
+## Generated Files
+
+The Zig build process creates generated files in:
+
+    .zig-cache/
+    zig-out/
+
+These directories are excluded from Git using `.gitignore` and are not
+part of the source submission.
