@@ -319,7 +319,7 @@ fiber 1 after
 
 This demonstrates that a fiber can suspend its execution and later continue from the same point.
 
-![Task 3 yield output - part 1](src/screenshots/task3_yield1.png)
+![Task 3 yield output - part 1](src/screenshots/task3.png)
 ---
 
 # Producer / Consumer
@@ -365,7 +365,7 @@ The consumer yields when there is currently nothing available to consume. This p
 
 The example therefore demonstrates both cooperative scheduling and communication between fibers.
 
-![Task 3 yield output - part 2](src/screenshots/task3_yield2.png)
+![Task 3 yield output - part 2](src/screenshots/task3-2.png)
 ---
 
 # Testing
