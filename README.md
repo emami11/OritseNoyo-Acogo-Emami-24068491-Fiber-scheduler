@@ -581,7 +581,9 @@ Because each side yields instead of spinning, they hand control back and forth. 
 zig build task3
 ```
 
-![Task 3 output](src/screenshots/task3.png)
+![Task 3 output - part 1](src/screenshots/task3.png)
+
+![Task 3 output - part 2](src/screenshots/task3-2.png)
 
 ```text
 --- basic yield ---
