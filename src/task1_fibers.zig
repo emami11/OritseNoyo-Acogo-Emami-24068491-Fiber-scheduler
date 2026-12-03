@@ -1,3 +1,5 @@
+//! Task 1b: runs foo and goo as fibers, each on its own 4096-byte stack, returning to main via fiber_exit.
+
 const std = @import("std");
 
 const Context = extern struct {

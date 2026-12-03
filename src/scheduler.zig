@@ -1,3 +1,5 @@
+//! FIFO round-robin scheduler and the public API: spawn, do_it, yield, fiber_exit, get_data.
+
 const FiberModule = @import("fiber.zig");
 
 pub const Fiber = FiberModule.Fiber;

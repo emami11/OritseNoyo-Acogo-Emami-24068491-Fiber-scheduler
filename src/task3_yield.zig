@@ -1,3 +1,5 @@
+//! Task 3: basic yield example and a producer/consumer sharing a Channel.
+
 const std = @import("std");
 const sch = @import("scheduler.zig");
 

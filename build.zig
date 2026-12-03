@@ -57,6 +57,30 @@ pub fn build(b: *std.Build) void {
     fibers_step.dependOn(&fibers_run.step);
 
     // -------------------------
+    // Task 2: Fiber type demo
+    // -------------------------
+
+    const task2_fiber = b.addExecutable(.{
+        .name = "task2_fiber",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/task2_fiber.zig"),
+            .target = target,
+            .optimize = optimize,
+        }),
+    });
+
+    addContextAssembly(task2_fiber, b);
+
+    const task2_fiber_run = b.addRunArtifact(task2_fiber);
+
+    const task2_fiber_step = b.step(
+        "task2_fiber",
+        "Run the Task 2 Fiber type demonstration",
+    );
+
+    task2_fiber_step.dependOn(&task2_fiber_run.step);
+
+    // -------------------------
     // Task 2: Scheduler
     // -------------------------
 

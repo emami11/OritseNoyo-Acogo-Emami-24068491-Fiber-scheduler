@@ -1,3 +1,5 @@
+//! Context (matching the assembly layout) and the Fiber type: context, 64 KiB stack and data pointer.
+
 pub const Context = extern struct {
     rip: ?*anyopaque,
     rsp: ?*anyopaque,

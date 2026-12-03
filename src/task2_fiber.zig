@@ -1,3 +1,5 @@
+//! Task 2: runs foo through the Fiber type.
+
 const std = @import("std");
 const Fiber = @import("fiber.zig").Fiber;
 const Context = @import("fiber.zig").Context;
@@ -28,7 +30,7 @@ pub fn main() void {
     // If foo has already finished, execution has returned
     // here from fiber_exit(), so do not start it again.
     if (!foo_finished) {
-        foo_fiber.init(foo);
+        foo_fiber.init(foo, null);
 
         const foo_context = foo_fiber.get_context();
 

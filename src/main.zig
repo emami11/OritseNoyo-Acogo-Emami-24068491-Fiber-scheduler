@@ -1,3 +1,5 @@
+//! Early single-fiber experiment, not part of any build step.
+
 const std = @import("std");
 
 const Context = extern struct {

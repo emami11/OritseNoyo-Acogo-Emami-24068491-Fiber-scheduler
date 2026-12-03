@@ -1,3 +1,5 @@
+//! Unit tests for the scheduler and yield, using std.testing.
+
 const std = @import("std");
 const testing = std.testing;
 const sch = @import("scheduler.zig");
@@ -119,6 +121,45 @@ test "slots are reused after do_it, so spawn can be used many rounds" {
         sch.do_it();
     }
     try testing.expectEqual(@as(usize, 600), log_len);
+}
+
+// ---- the brief's plain Task 2 example: spawn + do_it, no yield, no data ----
+fn plain1() void {
+    record('1');
+    sch.fiber_exit();
+}
+
+fn plain2() void {
+    record('2');
+    sch.fiber_exit();
+}
+
+test "spawn + do_it: fibers run to completion in FIFO order" {
+    reset();
+    sch.spawn(plain1, null);
+    sch.spawn(plain2, null);
+    sch.do_it();
+    try testing.expectEqualStrings("12", logged());
+}
+
+// ---- spawn called from inside a running fiber ----
+fn child() void {
+    record('c');
+    sch.fiber_exit();
+}
+
+fn parent() void {
+    record('p');
+    sch.spawn(child, null);
+    record('P');
+    sch.fiber_exit();
+}
+
+test "spawn from inside a fiber queues the child" {
+    reset();
+    sch.spawn(parent, null);
+    sch.do_it();
+    try testing.expectEqualStrings("pPc", logged());
 }
 
 // ---- producer / consumer ----

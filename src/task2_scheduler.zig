@@ -1,3 +1,5 @@
+//! Task 2: two fibers share an integer through the data pointer given to spawn and read with get_data.
+
 const std = @import("std");
 const scheduler = @import("scheduler.zig");
 
