@@ -1,8 +1,8 @@
 # Fiber Scheduler in Zig
 
-For the Advanced Systems Programming assignments a small cooperative fiber runtime has been written in Zig. A single thread is used for everything. Runtime threads or POSIX threads are not utilised, as requirments indicate. Within the fiber runtime switching only occurs whilst the fibers choose to do so. This can be done by calling `fiber_exit()` or `yield()`.
+This project is a small cooperative fiber runtime written in Zig for the Advanced Systems Programming assignment. It runs on a single thread, with no POSIX threads or other runtime threads, as the brief requires. Fibers only switch when they choose to, by calling `yield()` or `fiber_exit()`.
 
-X86-64 assembly from `ct_lib/context.s` provides the low level part for restoring and saving CPU state for the fiber runtime. The fiber runtime has also utilised original code for every other part. It is often said that three stages were used.
+The low-level part, saving and restoring CPU state, comes from the supplied x86-64 assembly in `ct_lib/context.s`. That file is a copy of the module's supplied library (`/opt/asp/lib`), kept inside the repository so the project builds without depending on that path. All the code above it is original, and it was built in three stages:
 
 | Stage | What was built | How to run it |
 |-------|--------------|---------------|
@@ -20,13 +20,15 @@ X86-64 assembly from `ct_lib/context.s` provides the low level part for restorin
 6. [Task 3: yield and producer/consumer](#task-3-yield-and-producerconsumer)
 7. [Testing](#testing)
 8. [Answers to the questions in the brief](#answers-to-the-questions-in-the-brief)
-9. [Zig features used](#zig-features-used)
-10. [Limitations](#limitations)
-11. [How this matches the marking criteria](#how-this-matches-the-marking-criteria)
+9. [Pointers used in the fiber code](#pointers-used-in-the-fiber-code)
+10. [Design decisions and why](#design-decisions-and-why)
+11. [Zig features used](#zig-features-used)
+12. [Limitations](#limitations)
+13. [How this matches the marking criteria](#how-this-matches-the-marking-criteria)
 
 ## Building and running
 
-You need Linux on x86-64, because the assembly follows the System V AMD64 ABI, and a recent Zig. Everything was built and tested on the UWE CSCT cloud machine; running `zig version` there shows which Zig release that is.
+You need Linux on x86-64, because the assembly follows the System V AMD64 ABI, and Zig 0.15.2, the version used to build and test everything (`zig version` shows what is installed). The UWE CSCT cloud machine was used for the screenshots.
 
 ```bash
 git clone <this repository's URL>
@@ -65,7 +67,6 @@ fiber-scheduler/
 │   ├── task2_scheduler.zig  Task 2: two fibers sharing a value
 │   ├── task3_yield.zig      Task 3: basic yield and producer/consumer
 │   ├── yield_test.zig       unit tests
-│   ├── main.zig             early one-fiber experiment, kept but not built
 │   └── screenshots/         the screenshots used in this README
 ├── build.zig
 ├── README.md
@@ -125,9 +126,9 @@ pub fn main() void {
 }
 ```
 
-In the first instance `x` can be 0. Execution can be sent back to just after `get_context` by `set_context` and then `x` also becomes 1. A message might be printed for the second time whilst this specific occurence happens. `x` is 1 so programs end occurs and the certain `if` condition might be skipped.
+The first time through, `x` is 0, so it is incremented to 1 and `set_context` sends execution back to just after `get_context`. The message prints a second time, but now `x` is 1, so the `if` is skipped and the program ends.
 
-`x` can be read via a `*volatile` pointer in regards to the original brief. The compiler might optimise the check and it is often said that `x` may be decided to remain 0. This can be seen as always true because `x` may not be altered by any visible aspect.
+`x` is read through a `*volatile` pointer, as the brief requires, and the reason matters. `get_context` saves the registers and `set_context` puts them back. If the compiler kept `x` in a register, the jump back would restore that register to its old value of 0, so `x` would never reach 1 and the program would loop forever. A volatile access forces every read and write of `x` to go to memory, which a register restore doesn't touch, so the increment survives the jump.
 
 ```bash
 zig build context
@@ -160,7 +161,8 @@ fn prepare_stack(stack: *[4096]u8) ?*anyopaque {
 
 There are two rules here:
 
-The stack must remain 16-byte aligned to function correctly it is often said. Because bitwise operations cannot be utilzed upon a pointer in the Zig language the pointer is turned back and masked after it is changed into a `usize` type by the individuals code. A red zone area allows for 128 bytes below the stack pointer to be used by leaf functions. For this reason the starting pointer is lowered by 128 to provide a level of safety.
+- The stack must be 16-byte aligned. Zig doesn't allow bitwise operations on pointers, so the pointer is converted to a `usize`, masked, and converted back.
+- Leaf functions may use the 128 bytes below the stack pointer (the red zone) without moving it, so the starting pointer is lowered by 128 to keep that space free.
 
 Each fiber then gets a `Context` with its function as `rip` and the prepared stack as `rsp`:
 
@@ -232,8 +234,8 @@ In the second part of Task 1, `foo` and `goo` were treated like fibers by hand. 
 ```zig
 pub const Fiber = struct {
     context: Context,
-    // 64 KiB: std.debug.print alone needs ~5 KB in Debug builds, so the
-    // 4096 bytes suggested in the assignment overflows.
+    // 64 KiB: headroom for deeper calls. The 4096 bytes suggested in the
+    // assignment is enough for the small demos but leaves little margin.
     stack: [64 * 1024]u8 align(16),
     data: ?*anyopaque,
 
@@ -274,10 +276,10 @@ pub const Fiber = struct {
 
 This is a bit different from the brief's UML diagram:
 
-- The stack is an array inside the struct, so there are no separate `stack_bottom_` and `stack_top` pointers. It also means nothing is heap-allocated, so there is no destructor to write.
+- The stack is an array inside the struct, so there are no separate `stack_bottom_` and `stack_top` pointers. It also means nothing is heap-allocated, so there is no destructor to write. The brief's UML shows a constructor that takes a function and a destructor; here the scheduler creates the fibers itself inside its pool, so user code never constructs or frees one.
 - The fiber stores its `data` pointer, which is needed for `get_data` later.
 
-The stack is 64 KiB instead of 4096 bytes. A first version of the reusable `Fiber` with a 4096-byte stack crashed with a segmentation fault after the first fiber finished. `std.debug.print` uses several KB of stack in a Debug build, so there was no room left. Going to 64 KiB, aligned to 16 bytes, fixed it. The Task 1 demos still use 4096 as in the brief because they only print one line each, but there isn't much headroom there.
+The stack is 64 KiB, aligned to 16 bytes, instead of the 4096 bytes the brief suggests. 4096 is enough for the small Task 1 demos, which is why they still use it, but a fiber that calls deeper into library code such as `std.debug.print` gets much more margin with 64 KiB.
 
 `src/task2_fiber.zig` is the rework of the Task 1 `foo` example using this type, as the brief asks:
 
@@ -634,6 +636,8 @@ test success
 
 Test 2 uses a `comptime` function to make three different fiber functions from one definition (see the next sections for why).
 
+Task 1 has no unit tests. Its programs leave their normal control flow with `set_context`, which doesn't fit inside the test runner, so they are checked by running them and comparing the output with the expected text and screenshots in the Task 1 sections.
+
 ## Answers to the questions in the brief
 
 **Why is the scheduler `s` global?**
@@ -652,16 +656,82 @@ It comes from `main`, after `foo` has jumped back to the saved scheduler context
 It gives the same FIFO behaviour with no allocator and constant-time enqueue and dequeue. The cost is a fixed capacity.
 
 **Why 64 KiB stacks?**
-4096 bytes was too small once `std.debug.print` was involved (see Task 2). The stacks live inside the `Fiber` structs, so 64 fibers at 64 KiB each is 4 MiB, held in the global scheduler.
+4096 bytes is enough for the small Task 1 demos, but it leaves little margin once a fiber calls into library code, so the reusable `Fiber` uses 64 KiB (see Task 2). The stacks live inside the `Fiber` structs, so 64 fibers at 64 KiB each is 4 MiB, held in the global scheduler.
+
+## Pointers used in the fiber code
+
+Pointers do most of the work in this project, because a context switch is really just moving addresses in and out of registers. A quick key to the Zig syntax first:
+
+- `*T` is a pointer to a `T` that can't be null.
+- `?*T` is an optional pointer: it is either a pointer or `null`.
+- `*const T` is a pointer that can be read but not written through.
+- `*anyopaque` is an untyped pointer, an address with no information about what is stored there (like `void *` in C).
+
+| Pointer | Where | What it points at, and why it is a pointer |
+|---------|-------|--------------------------------------------|
+| `rip: ?*anyopaque` | `Context` | The next instruction to run. For a new fiber this is the start of its function. A register just holds an address, so an untyped pointer fits. |
+| `rsp: ?*anyopaque` | `Context` | The top of the fiber's own stack. Loading a different `rsp` is what switches the stack. |
+| `rbx`, `rbp`, `r12` to `r15`: `?*anyopaque` | `Context` | Saved callee-saved register values, kept as raw 8-byte values. They are `null` for a new fiber and filled in by `get_context` / `swap_context` later. |
+| `function: *const fn () void` (`&foo` in Task 1) | `Fiber.init`, `spawn`, `task1_fibers.zig` | The machine code of the fiber's function. It is `const` because code is never modified. It is converted into `rip` with `@ptrCast`, and `@constCast` removes the `const` because the `rip` field is not declared `const`. |
+| `self: *Fiber`, `self: *Scheduler` | all methods | The struct being worked on. It is passed by pointer so changes affect the real struct and not a copy. This matters for `Fiber`, because its saved `rsp` points into its own `stack` array. |
+| `data: ?*anyopaque` | `Fiber`, `spawn`, `get_data` | Whatever the caller wants to share with the fiber, such as `shared_value` or the `Channel`. Untyped so any type works, and `null` when there is nothing to pass. The fiber does not own it. |
+| `*Context` | `get_context()` return value, `swap_context` parameters | The context to save into or load from. The assembly reads and writes it in place, so a copy would not work. |
+| `queue: [64]*Fiber` | `Scheduler` | Pointers to slots in the `fibers` array. The queue holds pointers rather than fibers, so each fiber's state (and 64 KiB stack) stays in one place and is never copied. |
+| `current_fiber: ?*Fiber` | `Scheduler` | The fiber that is running now, or `null` when the scheduler itself is running. `yield` returns straight away when it is `null`, and `get_data` then returns `null` too. |
+| `dequeue() ?*Fiber` | `Scheduler` | The next fiber, or `null` if the queue is empty. |
+| `&self.fibers[self.fiber_count]` | `Scheduler.spawn` | The address of the next free slot in the pool. |
+| `get_data_as(comptime T) ?*T` | `scheduler.zig` | The same address as `get_data()`, but typed. `@ptrCast` changes the type and `@alignCast` asserts the address is suitably aligned for `T`. |
+| `stack: *[4096]u8` | `prepare_stack` (Task 1) | The stack array. `@intFromPtr` turns the address into a `usize` so the code can align it and subtract from it, and `@ptrFromInt` turns the result back into a pointer for `rsp`. |
+| `*volatile i32` | Task 1a | `x`, read and written through a volatile pointer so it stays in memory and isn't rolled back when `set_context` restores the registers. |
+| `*i32`, `*Channel` | demos | The shared variables. `&shared_value` converts to `?*anyopaque` when passed to `spawn`, and the fiber converts it back with `@ptrCast(@alignCast(data))`. |
+
+Two conversions come up repeatedly. A pointer becomes an integer with `@intFromPtr` and back with `@ptrFromInt`, which is what the stack alignment needs. A typed pointer becomes an untyped one just by passing it where `?*anyopaque` is expected, but getting the type back needs an explicit `@ptrCast`.
+
+## Design decisions and why
+
+Most of these choices follow from one constraint: a fiber function is a plain `fn () void`. It takes no arguments, returns nothing, and has no caller to return to.
+
+**Each fiber owns its stack, inside the `Fiber` struct.**
+Keeping the stack as an array in the struct means the stack and the saved context always travel together. There is no allocator to manage and nothing to free. The cost is that a `Fiber` is 64 KiB and can never be moved or copied, because its saved `rsp` points into its own array. That is why every method takes `*Fiber` and the pool lives in the global scheduler.
+
+**A fixed pool of 64 fibers and a ring buffer of pointers.**
+The queue stores 8-byte pointers into the pool, not whole fibers, so enqueue and dequeue are constant-time and nothing is copied. A fixed capacity avoids heap allocation altogether. When the pool is full, `spawn` panics with a clear message instead of silently overwriting memory.
+
+**`do_it` and `yield` use `swap_context`; `fiber_exit` uses `set_context`.**
+With a `get_context` followed by a `set_context`, execution resumes just after `get_context` with no sign of whether it got there the first time or by a jump back. That is why the Task 1 demos need the `foo_finished` and `goo_finished` flags. `swap_context` saves the current state and switches in one step, so `do_it` can simply carry on with its loop and `yield` can carry on after its call. `fiber_exit` never needs to come back, so there is nothing worth saving and `set_context` is enough.
+
+**`yield` puts the fiber in the queue before it switches away.**
+Once `swap_context` runs, the fiber does not execute again until the scheduler picks it. If it were queued afterwards, that line would never run and the fiber would be lost.
+
+**`current_fiber` is an optional pointer.**
+It is `null` while the scheduler itself is running. That lets `yield()` do nothing and `get_data()` return `null` when they are called outside a fiber, instead of crashing. Test 3 checks the `yield` case.
+
+**The pool slots are reused when `do_it` finishes.**
+`do_it` only returns when the queue is empty. A fiber that has yielded is still in the queue, so an empty queue means every fiber has exited. Setting `fiber_count` back to 0 is therefore safe and removes the need for a free list. Test 6 runs 200 rounds to check it.
+
+**Data goes in as `?*anyopaque`, with a typed helper on top.**
+Fibers take no parameters, so `spawn` hands over a pointer that `get_data` returns later, the same idea as `void *` in C. The untyped pointer lets any type through, and `get_data_as(T)` keeps the casts in one place instead of repeating them in every fiber.
+
+**The stack setup follows the ABI.**
+The starting pointer is aligned to 16 bytes, lowered by 128 to keep the red zone free, and (in `Fiber.init`) lowered by another 8 so the alignment is right at the first instruction of the fiber's function.
+
+**64 KiB stacks.**
+The brief's 4096 bytes is enough for the small demos but leaves little margin for fibers that call deeper into library code. 64 KiB gives plenty of room. The trade-off is memory (64 fibers use 4 MiB) and the lack of a guard page.
+
+**Task 1 stays as standalone programs.**
+The Task 1 files define their own `Context` and don't use `fiber.zig` or the scheduler. This keeps the raw mechanism visible before the abstractions are added on top.
+
+**The tests use a global log and generated fibers.**
+Because fibers can't return values or take parameters, the tests record events in a global log. The `multi(comptime tag)` helper builds three fibers with different tags from a single definition.
 
 ## Zig features used
 
-- **`comptime` generics.** `get_data_as(comptime T: type) ?*T` returns a correctly typed pointer to the shared data, so the fibers don't need to repeat the casts.
+- **`comptime` generics.** `get_data_as(comptime T: type) ?*T` returns a correctly typed pointer to the shared data, so the fibers don't need to repeat the casts. This is Zig's counterpart to the template metaprogramming mentioned in the brief: one definition, specialised per type at compile time.
 - **`comptime` function generation.** In the tests, `multi(comptime tag: u8) fn () void` builds a different fiber function for each tag at compile time. A fiber function can't take parameters, so this was the way to give each fiber its own identity.
 - **ABI-accurate layout.** `Context` is an `extern struct` and the assembly functions use `callconv(.c)`.
 - **`noreturn`** on `fiber_exit`, so the compiler knows nothing runs after it.
 - **Explicit pointer and integer conversions** (`@intFromPtr`, `@ptrFromInt`, `@ptrCast`, `@alignCast`) for stack alignment and typed data access.
-- **`volatile`** in the Task 1 demo, to stop the compiler optimising the `if` away.
+- **`volatile`** in the Task 1 demo, so `x` lives in memory and survives `set_context` restoring the registers.
 
 ## Limitations
 
@@ -671,10 +741,10 @@ Some of these come from the brief's API and some are deliberate simplifications:
 - Calling `do_it()` from inside a fiber is undefined.
 - There can be at most 64 fibers per `do_it` round, and `spawn` panics beyond that. The slots are reused after `do_it` finishes, which test 6 checks.
 - The `data` pointer has to stay valid for as long as the fiber runs. In the demos it points at a local in `main`, which lives until `do_it` returns.
+- A `Fiber` must stay at the same address once it has been initialised, because its saved `rsp` points into its own `stack` array. The pool lives in the global scheduler and is never moved, so this holds.
 - Stacks are a fixed 64 KiB with no guard page, so a stack overflow wouldn't be detected.
 - Scheduling is cooperative only. A fiber that never yields or exits blocks all the others.
 - It is single-threaded and only works on x86-64 Linux. Everything was built and tested in Debug mode, which is the default.
-- `src/main.zig` is an early single-fiber experiment. It is kept for reference, but no build step uses it.
 
 ## How this matches the marking criteria
 

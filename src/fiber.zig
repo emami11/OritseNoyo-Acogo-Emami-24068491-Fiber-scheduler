@@ -13,8 +13,8 @@ pub const Context = extern struct {
 
 pub const Fiber = struct {
     context: Context,
-    // 64 KiB: std.debug.print alone needs ~5 KB in Debug builds, so the
-    // 4096 bytes suggested in the assignment overflows.
+    // 64 KiB: headroom for deeper calls. The 4096 bytes suggested in the
+    // assignment is enough for the small demos but leaves little margin.
     stack: [64 * 1024]u8 align(16),
     data: ?*anyopaque,
 
