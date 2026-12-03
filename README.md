@@ -755,3 +755,7 @@ Some of these come from the brief's API and some are deliberate simplifications:
 | Advanced techniques | `comptime` generics and `comptime` function generation, see [Zig features used](#zig-features-used). |
 | Testing | Nine unit tests with `std.testing`, see [Testing](#testing). |
 | Documentation | This README, with build instructions, code excerpts, screenshots and explanations. |
+
+## AI Reference
+
+AI assistance was used when preparing and editing this README.
